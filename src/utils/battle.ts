@@ -1,7 +1,8 @@
 import type { 
   Ship, Enemy, Die, CabinType, DamageResult, BattleLogEntry,
-  GameConfig, AllocationResult, EnemyIntent
+  GameConfig, AllocationResult, EnemyIntent, CabinPatternResult
 } from '../types';
+import { analyzeCabinPatterns, analyzeAllCabins } from './dice';
 
 export function calculateDamage(
   baseDamage: number,
@@ -70,16 +71,19 @@ export function calculateCabinEffect(
   totalPoints: number,
   ship: Ship,
   enemy: Enemy,
-  config: GameConfig
+  config: GameConfig,
+  patternBonus?: CabinPatternResult['totalBonus']
 ): { 
   effect: string; 
   value: number; 
   type: 'damage' | 'heal' | 'shield' | 'effect';
   isOverheated: boolean;
+  patternBonus: CabinPatternResult['totalBonus'];
 } {
   const cabin = ship.cabins.find(c => c.type === cabinType);
+  const bonus = patternBonus || { damage: 0, shield: 0, heal: 0, evasion: 0, evasionReduction: 0, critRate: 0 };
   if (!cabin || cabin.damaged) {
-    return { effect: '舱室已损坏，无法工作', value: 0, type: 'effect', isOverheated: false };
+    return { effect: '舱室已损坏，无法工作', value: 0, type: 'effect', isOverheated: false, patternBonus: bonus };
   }
 
   const isOverheated = totalPoints > config.overheatThreshold;
@@ -91,45 +95,81 @@ export function calculateCabinEffect(
   switch (cabinType) {
     case 'weapon': {
       const baseDamage = ship.attack + effectivePoints * 3;
-      const damage = Math.floor(baseDamage * levelMultiplier);
+      const damage = Math.floor(baseDamage * levelMultiplier) + bonus.damage;
+      const effectParts: string[] = [];
+      if (isOverheated) {
+        effectParts.push('武器舱过热！无法开火');
+      } else {
+        effectParts.push(`武器系统造成 ${damage} 点伤害`);
+        if (bonus.damage > 0) effectParts.push(`(阵列+${bonus.damage})`);
+        if (bonus.critRate > 0) effectParts.push(`暴击+${(bonus.critRate * 100).toFixed(0)}%`);
+      }
       result = {
-        effect: isOverheated ? '武器舱过热！无法开火' : `武器系统造成 ${damage} 点伤害`,
+        effect: effectParts.join(' '),
         value: damage,
         type: 'damage',
       };
       break;
     }
     case 'shield': {
-      const shieldGain = Math.floor(effectivePoints * 3 * levelMultiplier);
+      const shieldGain = Math.floor(effectivePoints * 3 * levelMultiplier) + bonus.shield;
+      const effectParts: string[] = [];
+      if (isOverheated) {
+        effectParts.push('护盾舱过热！无法充能');
+      } else {
+        effectParts.push(`护盾充能 +${shieldGain}`);
+        if (bonus.shield > 0) effectParts.push(`(阵列+${bonus.shield})`);
+      }
       result = {
-        effect: isOverheated ? '护盾舱过热！无法充能' : `护盾充能 +${shieldGain}`,
+        effect: effectParts.join(' '),
         value: shieldGain,
         type: 'shield',
       };
       break;
     }
     case 'repair': {
-      const healAmount = Math.floor(effectivePoints * 2 * levelMultiplier);
+      const healAmount = Math.floor(effectivePoints * 2 * levelMultiplier) + bonus.heal;
+      const effectParts: string[] = [];
+      if (isOverheated) {
+        effectParts.push('维修舱过热！无法工作');
+      } else {
+        effectParts.push(`船体修复 +${healAmount} HP`);
+        if (bonus.heal > 0) effectParts.push(`(阵列+${bonus.heal})`);
+      }
       result = {
-        effect: isOverheated ? '维修舱过热！无法工作' : `船体修复 +${healAmount} HP`,
+        effect: effectParts.join(' '),
         value: healAmount,
         type: 'heal',
       };
       break;
     }
     case 'engine': {
-      const evasionBonus = effectivePoints * config.engineEvasionBonus * levelMultiplier;
+      const evasionBonus = effectivePoints * config.engineEvasionBonus * levelMultiplier + bonus.evasion;
+      const effectParts: string[] = [];
+      if (isOverheated) {
+        effectParts.push('引擎舱过热！无法机动');
+      } else {
+        effectParts.push(`引擎推进，闪避率 +${(evasionBonus * 100).toFixed(0)}%`);
+        if (bonus.evasion > 0) effectParts.push(`(阵列+${(bonus.evasion * 100).toFixed(0)}%)`);
+      }
       result = {
-        effect: isOverheated ? '引擎舱过热！无法机动' : `引擎推进，闪避率 +${(evasionBonus * 100).toFixed(0)}%`,
+        effect: effectParts.join(' '),
         value: evasionBonus,
         type: 'effect',
       };
       break;
     }
     case 'scanner': {
-      const evasionReduction = effectivePoints * config.scanEvasionReduction * levelMultiplier;
+      const evasionReduction = effectivePoints * config.scanEvasionReduction * levelMultiplier + bonus.evasionReduction;
+      const effectParts: string[] = [];
+      if (isOverheated) {
+        effectParts.push('扫描舱过热！无法扫描');
+      } else {
+        effectParts.push(`扫描完成，敌方闪避 -${(evasionReduction * 100).toFixed(0)}%`);
+        if (bonus.evasionReduction > 0) effectParts.push(`(阵列-${(bonus.evasionReduction * 100).toFixed(0)}%)`);
+      }
       result = {
-        effect: isOverheated ? '扫描舱过热！无法扫描' : `扫描完成，敌方闪避 -${(evasionReduction * 100).toFixed(0)}%`,
+        effect: effectParts.join(' '),
         value: evasionReduction,
         type: 'effect',
       };
@@ -139,7 +179,7 @@ export function calculateCabinEffect(
       result = { effect: '未知舱位', value: 0, type: 'effect' };
   }
 
-  return { ...result, isOverheated };
+  return { ...result, isOverheated, patternBonus: bonus };
 }
 
 export function checkOverheat(
@@ -303,6 +343,7 @@ export function executePlayerActions(
   const efficiencyPenalty = energyShortage ? 0.5 : 1;
 
   const allocations = getAllocations(dice);
+  const allPatterns = analyzeAllCabins(dice);
 
   for (const allocation of allocations) {
     const cabin = player.cabins.find(c => c.type === allocation.cabinType);
@@ -319,12 +360,22 @@ export function executePlayerActions(
       logs.push(createLog('system', 'effect', `${cabin.name} 过热损坏！需要 ${config.repairCooldown} 回合冷却`, undefined, 1));
     }
 
+    const cabinPattern = allPatterns[allocation.cabinType];
+    if (cabinPattern.patterns.length > 0) {
+      const patternNames = cabinPattern.patterns.map(p => `${p.icon}${p.name}`).join('、');
+      logs.push(createLog('player', 'effect', `${cabin.name} 触发战术阵列: ${patternNames}`, undefined, 1));
+      for (const effectItem of cabinPattern.effects) {
+        logs.push(createLog('player', 'effect', `  → ${effectItem.effectName}: ${effectItem.effectDescription}`, undefined, 1));
+      }
+    }
+
     const effect = calculateCabinEffect(
       allocation.cabinType,
       allocation.totalPoints * efficiencyPenalty,
       newPlayer,
       newEnemy,
-      config
+      config,
+      cabinPattern.totalBonus
     );
 
     logs.push(createLog('player', effect.type, effect.effect, effect.value, 1));
@@ -335,8 +386,9 @@ export function executePlayerActions(
           const weaponDice = dice.filter(d => d.assignedTo === 'weapon');
           const sixCount = weaponDice.filter(d => d.value === 6).length;
           const bonusCritRate = sixCount * config.critBonusRate;
+          const patternCritRate = effect.patternBonus.critRate;
           const guaranteedCrit = sixCount >= 2;
-          const totalCritRate = Math.min(0.9, player.critRate + bonusCritRate);
+          const totalCritRate = Math.min(0.9, player.critRate + bonusCritRate + patternCritRate);
 
           // #region debug-point H2:six-crit-calc
           fetch("http://127.0.0.1:7777/event",{method:"POST",body:JSON.stringify({sessionId:"battle-mechanics-bugs",runId:"pre-fix",hypothesisId:"H2",location:"battle.ts:324",msg:"[DEBUG] Six-dice crit rate calculation",data:{weaponDice:weaponDice.map(d=>({id:d.id,value:d.value})),sixCount,bonusCritRate,baseCritRate:player.critRate,totalCritRate,critBonusRate:config.critBonusRate},ts:Date.now()})}).catch(()=>{});

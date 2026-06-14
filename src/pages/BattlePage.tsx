@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Play, Flag, SkipForward, RotateCcw, Trophy, Skull } from 'lucide-react';
 import { DiceArea } from '../components/Dice/DiceArea';
 import { CabinArea } from '../components/Cabin/CabinArea';
+import { TacticalArrayDisplay } from '../components/Cabin/TacticalArrayDisplay';
 import { ShipStatus } from '../components/Ship/ShipStatus';
 import { EnemyIntent } from '../components/Ship/EnemyIntent';
 import { BattleLog } from '../components/BattleLog/BattleLog';
@@ -190,6 +191,10 @@ export const BattlePage: React.FC = () => {
         </div>
         
         <ShipStatus ship={battleState.enemy} isPlayer={false} />
+      </div>
+
+      <div className="mb-4">
+        <TacticalArrayDisplay />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

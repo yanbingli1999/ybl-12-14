@@ -196,3 +196,55 @@ export interface DamageResult {
   isCrit: boolean;
   isMiss: boolean;
 }
+
+export type TacticalPatternType =
+  | 'doubles'
+  | 'triples'
+  | 'straight'
+  | 'all_odd'
+  | 'all_even'
+  | 'high_double'
+  | 'low_stable'
+  | 'small_straight'
+  | 'large_straight';
+
+export interface TacticalPattern {
+  type: TacticalPatternType;
+  name: string;
+  description: string;
+  icon: string;
+  diceValues: number[];
+  strength: number;
+}
+
+export type CabinEffectTrigger =
+  | 'weapon_volley'
+  | 'shield_expansion'
+  | 'engine_maneuver'
+  | 'repair_array'
+  | 'scanner_lock';
+
+export interface PatternEffect {
+  patternType: TacticalPatternType;
+  cabinType: CabinType;
+  trigger: CabinEffectTrigger;
+  effectName: string;
+  effectDescription: string;
+  bonusType: 'damage' | 'shield' | 'heal' | 'evasion' | 'evasion_reduction' | 'crit_rate';
+  bonusValue: number;
+  bonusMultiplier: number;
+}
+
+export interface CabinPatternResult {
+  cabinType: CabinType;
+  patterns: TacticalPattern[];
+  effects: PatternEffect[];
+  totalBonus: {
+    damage: number;
+    shield: number;
+    heal: number;
+    evasion: number;
+    evasionReduction: number;
+    critRate: number;
+  };
+}

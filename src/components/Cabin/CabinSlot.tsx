@@ -1,7 +1,8 @@
 import React from 'react';
-import { Flame, AlertTriangle } from 'lucide-react';
+import { Flame, AlertTriangle, Sparkles } from 'lucide-react';
 import type { Cabin, Die, CabinType } from '../../types';
 import { useConfigStore } from '../../store/useConfigStore';
+import { detectTacticalPatterns, getPatternEffectsForCabin } from '../../utils/dice';
 
 interface CabinSlotProps {
   cabin: Cabin;
@@ -32,6 +33,12 @@ export const CabinSlot: React.FC<CabinSlotProps> = ({
   const { config } = useConfigStore();
   const isOverheated = totalPoints > config.overheatThreshold;
   const isDamaged = cabin.damaged;
+
+  const patternAnalysis = React.useMemo(() => {
+    const patterns = detectTacticalPatterns(assignedDice);
+    const effects = getPatternEffectsForCabin(patterns, cabin.type);
+    return { patterns, effects };
+  }, [assignedDice, cabin.type]);
 
   const handleDragOver = (e: React.DragEvent) => {
     if (!disabled && !isDamaged) {
@@ -116,6 +123,41 @@ export const CabinSlot: React.FC<CabinSlotProps> = ({
             <span className="text-xs ml-2 text-neon-red">
               (超过阈值 {config.overheatThreshold})
             </span>
+          )}
+        </div>
+      )}
+
+      {patternAnalysis.patterns.length > 0 && !isDamaged && !isOverheated && (
+        <div className="mt-2 pt-2 border-t border-space-700/50 space-y-1">
+          <div className="flex items-center gap-1 text-xs">
+            <Sparkles className={`w-3 h-3 ${colors.text} animate-pulse`} />
+            <span className={`font-bold ${colors.text}`}>战术阵列触发:</span>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {patternAnalysis.patterns.map((pattern, idx) => (
+              <span
+                key={`${pattern.type}-${idx}`}
+                className={`
+                  inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs
+                  bg-space-800/80 border ${colors.border}/50
+                `}
+              >
+                <span>{pattern.icon}</span>
+                <span className="text-gray-300">{pattern.name}</span>
+              </span>
+            ))}
+          </div>
+          {patternAnalysis.effects.length > 0 && (
+            <div className="space-y-0.5">
+              {patternAnalysis.effects.map((effect, idx) => (
+                <div
+                  key={`effect-${idx}`}
+                  className={`text-xs ${colors.text} pl-4`}
+                >
+                  ✨ <span className="font-semibold">{effect.effectName}:</span> {effect.effectDescription}
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}
