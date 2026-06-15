@@ -94,6 +94,16 @@ export function hasAnyDiceAssigned(dice: Die[]): boolean {
   return dice.some(d => d.assignedTo !== null);
 }
 
+export function areAllRolledDiceAssigned(dice: Die[]): boolean {
+  const rolledDice = dice.filter(d => d.value > 0);
+  if (rolledDice.length === 0) return false;
+  return rolledDice.every(d => d.assignedTo !== null);
+}
+
+export function getUnassignedRolledDiceCount(dice: Die[]): number {
+  return dice.filter(d => d.value > 0 && d.assignedTo === null).length;
+}
+
 export function getCriticalCount(dice: Die[]): number {
   return dice.filter(d => d.value === 6).length;
 }
@@ -119,42 +129,44 @@ function findDuplicates(values: number[]): Map<number, number> {
   return counts;
 }
 
-function detectDoubles(values: number[]): TacticalPattern | null {
-  if (values.length < 2) return null;
+function detectDoubles(values: number[]): TacticalPattern[] {
+  if (values.length < 2) return [];
   const counts = findDuplicates(values);
+  const results: TacticalPattern[] = [];
   for (const [value, count] of counts.entries()) {
     if (count >= 2 && count < 3) {
       const diceValues = values.filter(v => v === value);
-      return {
+      results.push({
         type: 'doubles',
         name: '双点阵列',
         description: `两个相同点数 (${value})`,
         icon: '🎯',
         diceValues,
         strength: 1,
-      };
+      });
     }
   }
-  return null;
+  return results;
 }
 
-function detectTriples(values: number[]): TacticalPattern | null {
-  if (values.length < 3) return null;
+function detectTriples(values: number[]): TacticalPattern[] {
+  if (values.length < 3) return [];
   const counts = findDuplicates(values);
+  const results: TacticalPattern[] = [];
   for (const [value, count] of counts.entries()) {
     if (count >= 3) {
       const diceValues = values.filter(v => v === value);
-      return {
+      results.push({
         type: 'triples',
         name: '三点阵列',
         description: `三个或更多相同点数 (${value})`,
         icon: '💥',
         diceValues,
         strength: 2,
-      };
+      });
     }
   }
-  return null;
+  return results;
 }
 
 function detectSmallStraight(values: number[]): TacticalPattern | null {
@@ -229,23 +241,24 @@ function detectAllEven(values: number[]): TacticalPattern | null {
   return null;
 }
 
-function detectHighDouble(values: number[]): TacticalPattern | null {
-  if (values.length < 2) return null;
+function detectHighDouble(values: number[]): TacticalPattern[] {
+  if (values.length < 2) return [];
   const counts = findDuplicates(values);
+  const results: TacticalPattern[] = [];
   for (const [value, count] of counts.entries()) {
     if (value >= 5 && count >= 2) {
       const diceValues = values.filter(v => v === value);
-      return {
+      results.push({
         type: 'high_double',
         name: '高点双阵列',
         description: `高点数双点 (${value})`,
         icon: '⭐',
         diceValues,
         strength: 2,
-      };
+      });
     }
   }
-  return null;
+  return results;
 }
 
 function detectLowStable(values: number[]): TacticalPattern | null {
@@ -271,7 +284,7 @@ export function detectTacticalPatterns(dice: Die[]): TacticalPattern[] {
   const patterns: TacticalPattern[] = [];
 
   const triples = detectTriples(values);
-  if (triples) patterns.push(triples);
+  patterns.push(...triples);
 
   const largeStraight = detectLargeStraight(values);
   if (largeStraight) patterns.push(largeStraight);
@@ -279,11 +292,13 @@ export function detectTacticalPatterns(dice: Die[]): TacticalPattern[] {
   const smallStraight = detectSmallStraight(values);
   if (smallStraight && !largeStraight) patterns.push(smallStraight);
 
-  const highDouble = detectHighDouble(values);
-  if (highDouble) patterns.push(highDouble);
+  const highDoubles = detectHighDouble(values);
+  patterns.push(...highDoubles);
 
-  const doubles = detectDoubles(values);
-  if (doubles && !triples && !highDouble) patterns.push(doubles);
+  if (triples.length === 0 && highDoubles.length === 0) {
+    const doubles = detectDoubles(values);
+    patterns.push(...doubles);
+  }
 
   const lowStable = detectLowStable(values);
   if (lowStable) patterns.push(lowStable);

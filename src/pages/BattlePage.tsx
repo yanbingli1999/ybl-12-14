@@ -11,7 +11,7 @@ import { Modal } from '../components/UI/Modal';
 import { useGameStore } from '../store/useGameStore';
 import { useDiceStore } from '../store/useDiceStore';
 import { useShipStore } from '../store/useShipStore';
-import { hasAnyDiceAssigned } from '../utils/dice';
+import { hasAnyDiceAssigned, areAllRolledDiceAssigned, getUnassignedRolledDiceCount } from '../utils/dice';
 
 export const BattlePage: React.FC = () => {
   const { 
@@ -40,8 +40,13 @@ export const BattlePage: React.FC = () => {
   };
 
   const handleConfirmTurn = () => {
-    if (!hasAnyDiceAssigned(dice)) {
-      alert('请至少分配一个骰子到舱位！');
+    const unassignedCount = getUnassignedRolledDiceCount(dice);
+    if (unassignedCount > 0) {
+      alert(`还有 ${unassignedCount} 个骰子未分配到舱位，请将所有骰子分配后再确认回合！`);
+      return;
+    }
+    if (!areAllRolledDiceAssigned(dice)) {
+      alert('请先掷骰子并将所有骰子分配到舱位！');
       return;
     }
     confirmTurn();
@@ -57,7 +62,7 @@ export const BattlePage: React.FC = () => {
   };
 
   const isPlayerPhase = battleState?.phase === 'player';
-  const canConfirm = isPlayerPhase && hasAnyDiceAssigned(dice) && !isReplaying;
+  const canConfirm = isPlayerPhase && areAllRolledDiceAssigned(dice) && !isReplaying;
 
   const getResultIcon = () => {
     if (!battleState) return null;
